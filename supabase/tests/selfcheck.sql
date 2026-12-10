@@ -1,0 +1,21 @@
+\set ON_ERROR_STOP 1
+grant usage on schema public to authenticated;
+grant all on all tables in schema public to authenticated;
+grant all on all sequences in schema public to authenticated;
+set role authenticated;
+set request.jwt.sub = '00000000-0000-0000-0000-00000000000a';
+insert into problems (title, difficulty, status) values ('Two Sum','easy','solved'),('Max Subarray','medium','solved'),('Min Window','hard','target');
+insert into problem_patterns (problem_id, pattern_id) select p.id, pt.id from problems p, patterns pt where (p.title,pt.slug) in (('Two Sum','arrays-hashing'),('Max Subarray','kadane'),('Min Window','sliding-window'));
+select easy, medium, hard, patterns_covered, score, level from user_level;
+select slug, solved, target from pattern_stats order by sort_order;
+select count(*) as picked from pick_practice(2);
+select title from pick_practice(4, array['kadane']);
+-- SM-2: 5,5,5 -> intervals 1,6,16 ; then fail -> 1
+select interval_days, reps, ease from record_review((select id from problems where title='Two Sum'), 5);
+select interval_days, reps, ease from record_review((select id from problems where title='Two Sum'), 5);
+select interval_days, reps, ease, next_review = current_date + 16 as due_ok from record_review((select id from problems where title='Two Sum'), 5);
+select interval_days, reps from record_review((select id from problems where title='Two Sum'), 1);
+-- RLS: user b sees nothing and cannot review a's problem
+set request.jwt.sub = '00000000-0000-0000-0000-00000000000b';
+select count(*) as b_sees from problems;
+do $$ begin perform record_review((select id from problems limit 1), 5); exception when others then raise notice 'b blocked: %', sqlerrm; end $$;

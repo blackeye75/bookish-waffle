@@ -1,0 +1,117 @@
+# DSA Tracker — Architecture & Plan
+
+Personal-first SaaS for tracking, solving, practising and revising DSA problems.
+Stack: **Next.js (App Router, TypeScript)** + **Supabase (Auth, Postgres, RLS)** + **Judge0** (code runner) + **Claude API** (AI tutor).
+
+## 1. Feature → how it is built
+
+| # | Feature | Built with |
+|---|---------|-----------|
+| 1 | Record problems as `aware` / `solved` / `target` | `problems` table + `status` enum, tagged with `patterns` |
+| 2 | Solve in-app | Monaco editor → `/api/run` → Judge0 runs code against `test_cases` |
+| 3 | Practice: pick 1–4 random problems | `pick_practice()` SQL function (weighted to weak problems) → `practice_sessions` |
+| 4 | Similar problems + canvas | Same-pattern problems from your list first, then Claude generates new ones; `tldraw` canvas saved in `workspaces.canvas` |
+| 5 | Your level | `user_level` + `pattern_stats` SQL views |
+| 6 | AI tutor (doubts, dry run, analogy, visuals) | `/api/tutor` streams Claude; dry run returns a JSON step trace rendered as an animation |
+| 7 | Revision sheet + fastest revision plan | SM-2 spaced repetition (`record_review()`), plan packs problems by pattern into daily time budgets |
+
+## 2. System diagram
+
+```
+Browser (Next.js client)
+  ├─ Monaco editor ─┐
+  ├─ tldraw canvas ─┤ autosave → Supabase (workspaces)
+  └─ Tutor chat ────┘
+        │
+Next.js route handlers (server only, hold secrets)
+  ├─ /api/run      → Judge0 (sample tests)
+  ├─ /api/submit   → Judge0 (all tests, hidden ones too) → submissions
+  ├─ /api/tutor    → Claude (streaming)
+  └─ /api/generate → Claude (statement / test cases / similar problems, structured output)
+        │
+Supabase Postgres (RLS: every row has user_id = auth.uid())
+```
+
+Never run user code inside Next.js. Judge0 sandboxes it. Self-host Judge0 CE with Docker, or use the hosted API while you build.
+
+## 3. Data model
+
+See `supabase/migrations/0001_init.sql`. Tables:
+
+- `patterns`: two pointers, sliding window, prefix sum, Kadane, etc. `sort_order` is the order to revise them in.
+- `problems`: your list. Holds status, difficulty, statement, `key_idea` (the one-line trick, shown on the revision sheet) and SM-2 fields (`ease`, `interval_days`, `reps`, `next_review`).
+- `problem_patterns`: links problems to patterns (many-to-many).
+- `test_cases`: inputs and expected outputs (`is_hidden` ones run only on submit).
+- `submissions`: every run verdict.
+- `workspaces`: per problem, your code drafts by language plus the canvas JSON.
+- `practice_sessions` / `practice_items`: a practice round and the problems in it.
+- `ai_messages`: tutor history per problem.
+
+Views and functions:
+- `user_level`: score = easy×1 + medium×3 + hard×6, plus how many patterns you cover. Level goes Beginner → Intermediate → Advanced → Expert.
+- `pattern_stats`: solved / target / aware / due counts and average confidence per pattern. This drives the dashboard heatmap and spots weak patterns.
+- `pick_practice(n, pattern_slugs, difficulties)`: random picks that lean toward low-confidence problems.
+- `record_review(problem_id, quality 0–5)`: SM-2 update that sets the next review date.
+
+## 4. Getting problem statements without copying LeetCode/GFG
+
+You can't scrape LeetCode or GFG problem text (their terms forbid it, and the text is copyrighted). So:
+1. Store only the title and a `source_url` link. You still solve in-app.
+2. Either paste your own notes as the statement, or click **Generate**: Claude writes an *original* statement for the same problem plus inputs.
+3. To get trustworthy expected outputs, Claude also writes a brute-force reference solution. Run it through Judge0 on the generated inputs and store what it prints as `expected`. Don't trust expected outputs Claude writes by hand.
+
+Judge0 runs stdin→stdout programs, so a problem's starter code wraps the function with input parsing. Generate that wrapper per language along with the statement.
+
+## 5. AI tutor (feature 6)
+
+`/api/tutor` takes `{problemId, mode, message}`. The server loads the statement, your current code, your last verdict and the chat history, then streams from Claude (`claude-opus-5-5`, adaptive thinking, streaming). Turn on server-side refusal fallbacks (`fallbacks: "default"`).
+
+Modes (each a system-prompt section):
+- **hint**: a hint ladder (nudge, then approach, then pseudo-code). It never gives the full solution unless you ask.
+- **dry_run**: structured output `{steps: [{line, vars, array, pointers, note}]}`. A React `<DryRun>` component animates it with framer-motion: array cells, moving pointer arrows, a variable panel, and play/step controls. That is the in-app "motion graphic".
+- **analogy**: an everyday analogy for the pattern.
+- **review**: complexity, edge cases, bugs in your code.
+- **chat**: free-form doubts.
+
+Rendered MP4 videos (e.g. Remotion) come later. The animated dry run covers the need without a render pipeline.
+
+## 6. Similar problems (feature 4)
+
+1. Query your own problems that share a pattern with the current one, unsolved first.
+2. **Find more** asks `/api/generate` for N new problems in the same pattern, at your level from `user_level`. Each comes as an original statement plus tests, verified through the reference-solution step in §4, and is saved as `status = 'target'`.
+3. Every problem page has a canvas tab (tldraw). It autosaves to `workspaces.canvas`.
+
+## 7. Revision plan (feature 7)
+
+- After solving or reviewing, you rate recall 0–5. `record_review()` runs SM-2, which pushes the next review out as you get it right.
+- **Revision sheet** (`/revise`): problems grouped by pattern in `sort_order`, each row showing title, difficulty, `key_idea` and due date. Print-friendly.
+- **Plan generator** for "revise everything in minimum time": pick a daily minutes budget. Problems are grouped by pattern so each pattern's template is reloaded once. Within a pattern: one easy anchor first, then the rest from hardest and least confident down. Recall-only estimates are 5/10/15 min (easy/medium/hard). Pack groups into days in order. The output is a day-by-day list. Already-due problems go first.
+
+## 8. App routes
+
+```
+app/
+  login/                    Supabase auth (email magic link / GitHub)
+  dashboard/                level, pattern heatmap, due today
+  problems/                 list, filters, add/edit, bulk add
+  problems/[id]/            statement | Monaco + Run/Submit | tabs: Tests, Canvas, Tutor, Similar
+  practice/                 choose N (1–4), patterns, difficulty → create session
+  practice/[sessionId]/     the picked problems, each opening the solver
+  revise/                   revision sheet + plan generator
+  api/run, api/submit, api/tutor, api/generate
+lib/supabase/{client,server}.ts   @supabase/ssr helpers
+```
+
+Packages: `@supabase/ssr`, `@supabase/supabase-js`, `@monaco-editor/react`, `tldraw`, `@anthropic-ai/sdk`, `zod`, `framer-motion`, Tailwind + shadcn/ui.
+
+Env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `ANTHROPIC_API_KEY`, `JUDGE0_URL`, `JUDGE0_KEY` (the last three server-only).
+
+## 9. Build order
+
+1. **M1, tracking (features 1, 5):** create-next-app, Supabase auth, run the migration, problems CRUD with patterns, dashboard reading `user_level` / `pattern_stats`.
+2. **M2, solver (feature 2):** problem page with Monaco, test cases, `/api/run` and `/api/submit` through Judge0, workspace autosave.
+3. **M3, practice (feature 3):** `pick_practice` RPC, session pages.
+4. **M4, revision (feature 7):** rating after each solve calls `record_review`; revision sheet and plan generator.
+5. **M5, AI (feature 6):** `/api/generate` (statement, tests, reference-solution check) and `/api/tutor` modes with the `<DryRun>` animator.
+6. **M6, similar + canvas (feature 4):** same-pattern list, "find more", tldraw tab.
+7. **Later, SaaS:** Stripe plans, per-user AI and Judge0 usage limits, shared problem catalog.
