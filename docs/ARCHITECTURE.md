@@ -75,6 +75,15 @@ Modes (each a system-prompt section):
 
 Rendered MP4 videos (e.g. Remotion) come later. The animated dry run covers the need without a render pipeline.
 
+### Model and key per user (built in M1)
+
+Each user picks a provider and a model in **Settings**, and can save their own API key:
+- **Own key:** any model that key can access. The model list comes live from the provider (Anthropic Models API), and saving checks the key and model with a real call. The user's account pays.
+- **No key, paid plan:** only the models in `PLAN_MODELS[plan]` (`src/lib/ai/config.ts`). The app's `ANTHROPIC_API_KEY` pays.
+- **No key, free plan:** AI features ask the user to add a key.
+
+`resolveAi()` makes that decision. Keys are AES-256-GCM encrypted on the server with `APP_ENCRYPTION_KEY` and stored in `ai_settings`. The browser only ever sees the last 4 characters. Plans live in `subscriptions`, which users can read but not write, so nobody can upgrade themselves. Adding another provider (OpenAI, Gemini) means one entry in `PROVIDERS` plus one `case` in `src/lib/ai/providers.ts`.
+
 ## 6. Similar problems (feature 4)
 
 1. Query your own problems that share a pattern with the current one, unsolved first.
@@ -102,13 +111,13 @@ app/
 lib/supabase/{client,server}.ts   @supabase/ssr helpers
 ```
 
-Packages: `@supabase/ssr`, `@supabase/supabase-js`, `@monaco-editor/react`, `tldraw`, `@anthropic-ai/sdk`, `zod`, `framer-motion`, Tailwind + shadcn/ui.
+Packages: `@supabase/ssr`, `@supabase/supabase-js`, `@anthropic-ai/sdk`, Tailwind (installed). Still to add: `@monaco-editor/react` (M2), `framer-motion` (M5), `tldraw` (M6).
 
-Env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `ANTHROPIC_API_KEY`, `JUDGE0_URL`, `JUDGE0_KEY` (the last three server-only).
+Env: see `.env.example`. `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, plus server-only `APP_ENCRYPTION_KEY`, `ANTHROPIC_API_KEY`, `JUDGE0_URL`, `JUDGE0_KEY`.
 
 ## 9. Build order
 
-1. **M1, tracking (features 1, 5):** create-next-app, Supabase auth, run the migration, problems CRUD with patterns, dashboard reading `user_level` / `pattern_stats`.
+1. **M1, tracking (features 1, 5) — done:** Next.js 16 app, magic-link auth, problems add/edit/delete with patterns and status filters, dashboard (level + per-pattern stats), Settings for model + own API key.
 2. **M2, solver (feature 2):** problem page with Monaco, test cases, `/api/run` and `/api/submit` through Judge0, workspace autosave.
 3. **M3, practice (feature 3):** `pick_practice` RPC, session pages.
 4. **M4, revision (feature 7):** rating after each solve calls `record_review`; revision sheet and plan generator.

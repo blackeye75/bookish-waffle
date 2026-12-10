@@ -19,3 +19,10 @@ select interval_days, reps from record_review((select id from problems where tit
 set request.jwt.sub = '00000000-0000-0000-0000-00000000000b';
 select count(*) as b_sees from problems;
 do $$ begin perform record_review((select id from problems limit 1), 5); exception when others then raise notice 'b blocked: %', sqlerrm; end $$;
+-- 0002: users manage their own AI settings but can't give themselves a plan
+set request.jwt.sub = '00000000-0000-0000-0000-00000000000a';
+insert into ai_settings (model, api_key_enc, api_key_last4) values ('claude-sonnet-5-5', 'ciphertext', 'abcd');
+do $$ begin insert into subscriptions (user_id, plan) values (auth.uid(), 'pro'); raise exception 'self-upgrade allowed!';
+exception when insufficient_privilege then raise notice 'self-upgrade blocked'; end $$;
+set request.jwt.sub = '00000000-0000-0000-0000-00000000000b';
+select count(*) as b_sees_a_settings from ai_settings;
