@@ -31,6 +31,7 @@ async function Nav() {
     <nav className="flex items-center gap-5 border-b border-neutral-500/30 px-6 py-3 text-sm">
       <Link href="/dashboard" className="font-semibold">DSA Tracker</Link>
       <Link href="/problems">Problems</Link>
+      <Link href="/practice">Practice</Link>
       <Link href="/settings">Settings</Link>
       <form action={signOut} className="ml-auto">
         <button className="text-neutral-500 hover:underline">Sign out</button>

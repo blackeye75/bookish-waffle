@@ -15,8 +15,10 @@ type Problem = {
   problem_patterns: { patterns: { name: string } }[];
 };
 
-export default async function SolvePage({ params }: PageProps<"/problems/[id]">) {
+export default async function SolvePage({ params, searchParams }: PageProps<"/problems/[id]">) {
   const { id } = await params;
+  const { practice: p } = await searchParams;
+  const practice = typeof p === "string" && /^[0-9a-f-]{36}$/i.test(p) ? p : null;
   const supabase = await createClient();
   const [{ data: problem }, { data: tests }, { data: subs }, { data: ws }] = await Promise.all([
     supabase
@@ -39,14 +41,23 @@ export default async function SolvePage({ params }: PageProps<"/problems/[id]">)
     <div className="grid gap-8 lg:grid-cols-2">
       <div className="space-y-6">
         <div className="space-y-2">
-          <Link href="/problems" className="text-sm text-neutral-500 hover:underline">← Problems</Link>
+          {practice ? (
+            <Link href={`/practice/${practice}`} className="text-sm text-neutral-500 hover:underline">← Practice session</Link>
+          ) : (
+            <Link href="/problems" className="text-sm text-neutral-500 hover:underline">← Problems</Link>
+          )}
           <h1 className="text-2xl font-semibold">{problem.title}</h1>
           <p className="flex flex-wrap gap-2 text-sm">
             <span>{problem.difficulty}</span>·<span>{problem.status === "target" ? "want to cover" : problem.status}</span>
-            {problem.problem_patterns.map((pp) => (
-              <span key={pp.patterns.name} className="rounded bg-neutral-500/15 px-1.5 text-xs leading-5">{pp.patterns.name}</span>
-            ))}
+            {!practice && <Tags names={problem.problem_patterns.map((pp) => pp.patterns.name)} />}
           </p>
+          {practice && (problem.problem_patterns.length > 0 || problem.key_idea) && (
+            <details className="text-sm">
+              <summary className="cursor-pointer text-neutral-500">Show hints (patterns and key idea)</summary>
+              <p className="mt-1 flex flex-wrap gap-2"><Tags names={problem.problem_patterns.map((pp) => pp.patterns.name)} /></p>
+              {problem.key_idea && <p className="mt-1"><b>Key idea:</b> {problem.key_idea}</p>}
+            </details>
+          )}
           <p className="flex gap-4 text-sm">
             {problem.source_url && (
               <a href={problem.source_url} target="_blank" rel="noreferrer" className="hover:underline">Original link ↗</a>
@@ -64,7 +75,7 @@ export default async function SolvePage({ params }: PageProps<"/problems/[id]">)
               No statement yet. <Link href={`/problems/${id}/edit`} className="underline">Add your notes</Link>. AI-written statements come in M5.
             </p>
           )}
-          {problem.key_idea && <p className="mt-2 text-sm"><b>Key idea:</b> {problem.key_idea}</p>}
+          {problem.key_idea && !practice && <p className="mt-2 text-sm"><b>Key idea:</b> {problem.key_idea}</p>}
         </section>
 
         <section className="space-y-3">
@@ -110,4 +121,10 @@ export default async function SolvePage({ params }: PageProps<"/problems/[id]">)
       </div>
     </div>
   );
+}
+
+function Tags({ names }: { names: string[] }) {
+  return names.map((n) => (
+    <span key={n} className="rounded bg-neutral-500/15 px-1.5 text-xs leading-5">{n}</span>
+  ));
 }

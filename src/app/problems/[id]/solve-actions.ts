@@ -67,6 +67,8 @@ export async function submitCode(problemId: string, language: string, code: stri
     if (error) return { error: error.message };
     if (summary.verdict === "accepted") {
       await supabase.from("problems").update({ status: "solved" }).eq("id", problemId).neq("status", "solved");
+      await supabase.rpc("mark_practice_solved", { pid: problemId });
+      revalidatePath("/practice", "layout");
     }
     revalidatePath(`/problems/${problemId}`);
     return { results, summary };
