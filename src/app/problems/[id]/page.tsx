@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Solver } from "./solver";
+import { RecallRating } from "./recall-rating";
 import { AddTestForm } from "./add-test-form";
 import { addTestCase, deleteTestCase } from "./test-actions";
 
@@ -11,6 +12,8 @@ type Problem = {
   status: string;
   source_url: string | null;
   key_idea: string | null;
+  confidence: number | null;
+  next_review: string | null;
   statement: string | null;
   problem_patterns: { patterns: { name: string } }[];
 };
@@ -23,7 +26,7 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
   const [{ data: problem }, { data: tests }, { data: subs }, { data: ws }] = await Promise.all([
     supabase
       .from("problems")
-      .select("title, difficulty, status, source_url, key_idea, statement, problem_patterns(patterns(name))")
+      .select("title, difficulty, status, source_url, key_idea, statement, confidence, next_review, problem_patterns(patterns(name))")
       .eq("id", id)
       .maybeSingle<Problem>(),
     supabase.from("test_cases").select("id, input, expected, is_hidden").eq("problem_id", id).order("created_at"),
@@ -77,6 +80,8 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
           )}
           {problem.key_idea && !practice && <p className="mt-2 text-sm"><b>Key idea:</b> {problem.key_idea}</p>}
         </section>
+
+        <RecallRating problemId={id} confidence={problem.confidence} nextReview={problem.next_review} />
 
         <section className="space-y-3">
           <h2 className="font-semibold">Test cases ({tests?.length ?? 0})</h2>
