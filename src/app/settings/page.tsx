@@ -4,13 +4,16 @@ import { PLAN_MODELS, PROVIDERS, isProvider, resolveAi } from "@/lib/ai/config";
 import { listModels, type ModelOption } from "@/lib/ai/providers";
 import { removeApiKey } from "./actions";
 import { SettingsForm } from "./settings-form";
+import { DAILY_LIMITS, type UsageKind } from "@/lib/usage";
 
 export default async function SettingsPage() {
   const supabase = await createClient();
-  const [{ data: s }, { data: sub }] = await Promise.all([
+  const [{ data: s }, { data: sub }, { data: usage }] = await Promise.all([
     supabase.from("ai_settings").select("provider, model, api_key_enc, api_key_last4").maybeSingle(),
     supabase.from("subscriptions").select("plan").maybeSingle(),
+    supabase.from("usage_daily").select("kind, used").eq("day", new Date().toISOString().slice(0, 10)), // caps reset on the UTC day
   ]);
+  const used = (k: UsageKind) => usage?.find((u) => u.kind === k)?.used ?? 0;
   const plan = sub?.plan ?? "free";
   const provider = s?.provider && isProvider(s.provider) ? s.provider : "anthropic";
   const model = s?.model ?? PROVIDERS[provider].defaultModel;
@@ -35,6 +38,10 @@ export default async function SettingsPage() {
         {choice.ok
           ? `AI uses ${choice.model}, billed to ${choice.billedTo === "user" ? "your own key" : "your plan"}.`
           : choice.error}
+      </p>
+      <p className="text-sm text-neutral-500">
+        Used today: {used("ai")} / {DAILY_LIMITS.ai} AI requests on the app&apos;s key (your own key isn&apos;t counted) ·{" "}
+        {used("judge")} / {DAILY_LIMITS.judge} code runs. Resets at 00:00 UTC.
       </p>
       {keyProblem && <p role="alert" className="text-sm text-red-600">Saved key problem: {keyProblem}</p>}
       <SettingsForm
