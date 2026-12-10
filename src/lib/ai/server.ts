@@ -2,6 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
 import { decrypt } from "@/lib/crypto";
+import { spendQuota } from "@/lib/usage";
 import { resolveAi, supportsFallback } from "./config";
 
 export type Ai = { client: Anthropic; model: string };
@@ -15,9 +16,12 @@ export async function getAi(): Promise<Ai | { error: string }> {
   const choice = resolveAi({ provider: s?.provider, model: s?.model, hasUserKey: Boolean(s?.api_key_enc), plan: sub?.plan ?? "free" });
   if (!choice.ok) return { error: choice.error };
 
-  // shortcut: no usage cap on app-paid calls yet; add per-user limits before opening paid plans.
   const apiKey = choice.billedTo === "user" ? decrypt(s!.api_key_enc) : process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return { error: "AI is not configured on the server. Add your own key in Settings." };
+  if (choice.billedTo === "app") {
+    const over = await spendQuota(supabase, "ai", 1);
+    if (over) return { error: over };
+  }
   return { client: new Anthropic({ apiKey }), model: choice.model };
 }
 

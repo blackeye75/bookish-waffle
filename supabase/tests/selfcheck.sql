@@ -52,3 +52,22 @@ select start_practice(1, array['kadane']) as s2 \gset
 select mark_practice_solved((select id from problems where title = 'Max Subarray'));
 select (session_id = :'s2') as in_open_session, solved from practice_items i
   join problems p on p.id = i.problem_id where p.title = 'Max Subarray' order by 1;
+-- 0005: timezone-aware "today" and daily usage caps
+set request.jwt.sub = '00000000-0000-0000-0000-00000000000a';
+select user_today() = current_date as utc_default;
+insert into user_prefs (timezone) values ('Pacific/Kiritimati'); -- UTC+14: always ahead of UTC
+select user_today() = (now() at time zone 'Pacific/Kiritimati')::date as local_today;
+select next_review = (now() at time zone 'Pacific/Kiritimati')::date + 1 as review_uses_local_day
+  from record_review((select id from problems where title = 'Max Subarray'), 4);
+do $$ begin update user_prefs set timezone = 'Mars/Olympus'; raise exception 'bad timezone accepted!';
+exception when raise_exception then
+  if sqlerrm like 'unknown timezone%' then raise notice 'bad timezone rejected'; else raise; end if; end $$;
+select consume_quota('judge', 3, 5) as first_ok, consume_quota('judge', 3, 5) as over_cap, consume_quota('judge', 2, 5) as fills_cap;
+select kind, used from usage_daily;
+update usage_daily set used = 0; -- RLS: no update policy, so this changes nothing
+delete from usage_daily;
+select used as still_5 from usage_daily where kind = 'judge';
+select consume_quota('bogus', 1, 5) as bad_kind;
+set request.jwt.sub = '00000000-0000-0000-0000-00000000000b';
+select count(*) as b_sees_a_usage from usage_daily;
+select consume_quota('judge', 5, 5) as b_has_own_quota;

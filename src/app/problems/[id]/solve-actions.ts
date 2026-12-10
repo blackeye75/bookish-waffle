@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { LANGUAGES, isLanguage } from "@/lib/languages";
 import { execute, judge, overall, type TestResult, type Verdict } from "@/lib/judge";
+import { spendQuota } from "@/lib/usage";
 
 const MAX_CODE = 64_000;
 const MAX_INPUT = 100_000;
@@ -40,11 +41,15 @@ export async function runCode(problemId: string, language: string, code: string,
   const langId = LANGUAGES[language as keyof typeof LANGUAGES].judge0Id;
   try {
     if (customInput !== null) {
+      const over = await spendQuota(await createClient(), "judge", 1);
+      if (over) return { error: over };
       const r = await execute(langId, code, customInput);
       return { custom: { status: r.status, stdout: r.stdout, stderr: r.compileOutput || r.stderr, time: r.time } };
     }
     const tests = await loadTests(problemId, false);
     if (!tests.length) return { error: "No sample tests yet. Add one below, or run on custom input." };
+    const over = await spendQuota(await createClient(), "judge", tests.length);
+    if (over) return { error: over };
     const results = await judge(langId, code, tests);
     return { results, summary: overall(results) };
   } catch (e) {
@@ -59,10 +64,12 @@ export async function submitCode(problemId: string, language: string, code: stri
   try {
     const tests = await loadTests(problemId, true);
     if (!tests.length) return { error: "Add at least one test case before submitting." };
+    const supabase = await createClient();
+    const over = await spendQuota(supabase, "judge", tests.length);
+    if (over) return { error: over };
     const results = await judge(LANGUAGES[language as keyof typeof LANGUAGES].judge0Id, code, tests);
     const summary = overall(results);
 
-    const supabase = await createClient();
     const { error } = await supabase.from("submissions").insert({ problem_id: problemId, language, code, ...summary });
     if (error) return { error: error.message };
     if (summary.verdict === "accepted") {

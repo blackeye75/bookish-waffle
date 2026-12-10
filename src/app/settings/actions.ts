@@ -48,3 +48,22 @@ export async function removeApiKey() {
   if (error) throw new Error(error.message);
   revalidatePath("/settings");
 }
+
+/** Saves the browser's IANA timezone so "today" (due reviews, next review dates) is your local date. */
+export async function saveTimezone(timezone: string): Promise<{ error?: string }> {
+  if (typeof timezone !== "string" || timezone.length > 64) return { error: "Bad timezone." };
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: timezone }); // throws RangeError on unknown zones
+  } catch {
+    return { error: "Bad timezone." };
+  }
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return { error: "Signed out." };
+  const { error } = await supabase
+    .from("user_prefs")
+    .upsert({ user_id: auth.user.id, timezone, updated_at: new Date().toISOString() });
+  if (error) return { error: error.message };
+  revalidatePath("/", "layout");
+  return {};
+}
