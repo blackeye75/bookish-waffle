@@ -22,3 +22,10 @@ test("unknown provider falls back to anthropic default model", () => {
   const r = resolveAi({ provider: "nope", hasUserKey: true, plan: "free" });
   assert.deepEqual(r, { ok: true, provider: "anthropic", model: "claude-opus-5-5", billedTo: "user" });
 });
+
+test("fallbacks only for models that accept them", async () => {
+  const { supportsFallback } = await import("./config.ts");
+  assert.equal(supportsFallback("claude-opus-5-5"), true);
+  assert.equal(supportsFallback("claude-haiku-5-5"), false);
+  assert.equal(supportsFallback("claude-haiku-4-5"), false);
+});

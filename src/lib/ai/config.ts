@@ -15,6 +15,13 @@ export const PLAN_MODELS: Record<string, readonly string[]> = {
   pro: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
 };
 
+// Models that accept server-side refusal fallbacks (`fallbacks: "default"`); others would 400 on it.
+const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"]);
+
+export function supportsFallback(model: string) {
+  return FALLBACK_MODELS.has(model);
+}
+
 export type AiChoice =
   | { ok: true; provider: Provider; model: string; billedTo: "user" | "app" }
   | { ok: false; error: string };

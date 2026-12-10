@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Solver } from "./solver";
 import { RecallRating } from "./recall-rating";
+import { GenerateButton } from "./generate-button";
+import type { TutorMessage } from "./tutor";
 import { AddTestForm } from "./add-test-form";
 import { addTestCase, deleteTestCase } from "./test-actions";
 
@@ -23,7 +25,7 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
   const { practice: p } = await searchParams;
   const practice = typeof p === "string" && /^[0-9a-f-]{36}$/i.test(p) ? p : null;
   const supabase = await createClient();
-  const [{ data: problem }, { data: tests }, { data: subs }, { data: ws }] = await Promise.all([
+  const [{ data: problem }, { data: tests }, { data: subs }, { data: ws }, { data: chat }] = await Promise.all([
     supabase
       .from("problems")
       .select("title, difficulty, status, source_url, key_idea, statement, confidence, next_review, problem_patterns(patterns(name))")
@@ -37,6 +39,13 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
       .order("created_at", { ascending: false })
       .limit(10),
     supabase.from("workspaces").select("code").eq("problem_id", id).maybeSingle(),
+    supabase
+      .from("ai_messages")
+      .select("role, mode, content")
+      .eq("problem_id", id)
+      .order("created_at", { ascending: false })
+      .limit(40)
+      .returns<TutorMessage[]>(),
   ]);
   if (!problem) notFound();
 
@@ -75,7 +84,7 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
             <p className="whitespace-pre-wrap text-sm">{problem.statement}</p>
           ) : (
             <p className="text-sm text-neutral-500">
-              No statement yet. <Link href={`/problems/${id}/edit`} className="underline">Add your notes</Link>. AI-written statements come in M5.
+              No statement yet. <Link href={`/problems/${id}/edit`} className="underline">Add your notes</Link> or generate one below.
             </p>
           )}
           {problem.key_idea && !practice && <p className="mt-2 text-sm"><b>Key idea:</b> {problem.key_idea}</p>}
@@ -102,6 +111,7 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
             ))}
           </ol>
           <AddTestForm action={addTestCase.bind(null, id)} />
+          <GenerateButton problemId={id} />
         </section>
 
         <section>
@@ -121,8 +131,8 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
         </section>
       </div>
 
-      <div className="lg:sticky lg:top-4 lg:self-start">
-        <Solver problemId={id} initialDrafts={(ws?.code as Record<string, string>) ?? {}} />
+      <div>
+        <Solver problemId={id} initialDrafts={(ws?.code as Record<string, string>) ?? {}} tutorHistory={(chat ?? []).reverse()} />
       </div>
     </div>
   );

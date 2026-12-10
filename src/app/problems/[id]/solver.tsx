@@ -4,6 +4,7 @@ import Editor from "@monaco-editor/react";
 import { useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { LANGUAGES, type Language } from "@/lib/languages";
 import { runCode, saveDraft, submitCode, type RunResponse } from "./solve-actions";
+import { Tutor, type TutorMessage } from "./tutor";
 
 const DARK = "(prefers-color-scheme: dark)";
 function subscribeDark(onChange: () => void) {
@@ -20,7 +21,27 @@ const VERDICT_LABEL: Record<string, string> = {
   compile_error: "Compile error",
 };
 
-export function Solver({ problemId, initialDrafts }: { problemId: string; initialDrafts: Record<string, string> }) {
+/** Last run as plain text, so the tutor can see what went wrong. */
+function summarize(r: RunResponse | null): string | null {
+  if (!r) return null;
+  if (r.error) return `Error: ${r.error}`;
+  if (r.custom) return `Custom input run: ${r.custom.status}\nOutput:\n${r.custom.stdout}\nErrors:\n${r.custom.stderr}`;
+  if (!r.summary) return null;
+  const f = r.results?.find((t) => t.verdict !== "accepted" && !t.hidden);
+  return `${VERDICT_LABEL[r.summary.verdict]} (${r.summary.passed}/${r.summary.total} tests)${
+    f ? `\nFailing test input:\n${f.input}\nExpected:\n${f.expected}\nGot:\n${f.stdout}\n${f.stderr ?? ""}` : ""
+  }`;
+}
+
+export function Solver({
+  problemId,
+  initialDrafts,
+  tutorHistory,
+}: {
+  problemId: string;
+  initialDrafts: Record<string, string>;
+  tutorHistory: TutorMessage[];
+}) {
   const [language, setLanguage] = useState<Language>((Object.keys(initialDrafts)[0] as Language) ?? "python");
   const [drafts, setDrafts] = useState(initialDrafts);
   const [custom, setCustom] = useState<string | null>(null);
@@ -108,6 +129,8 @@ export function Solver({ problemId, initialDrafts }: { problemId: string; initia
       </div>
 
       <div aria-live="polite">{result && <Result r={result} />}</div>
+
+      <Tutor problemId={problemId} language={language} code={code} lastRun={summarize(result)} initial={tutorHistory} />
     </div>
   );
 }
