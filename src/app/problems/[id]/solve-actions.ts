@@ -90,3 +90,18 @@ export async function saveDraft(problemId: string, code: Record<string, string>)
     .upsert({ user_id: auth.user.id, problem_id: problemId, code, updated_at: new Date().toISOString() });
   return error ? { error: error.message } : {};
 }
+
+const MAX_CANVAS = 1_000_000;
+
+export async function saveCanvas(problemId: string, canvas: { elements: readonly unknown[] }): Promise<{ error?: string }> {
+  if (!Array.isArray(canvas?.elements)) return { error: "Not saved" };
+  if (JSON.stringify(canvas).length > MAX_CANVAS) return { error: "Drawing too large to save (1 MB max)" };
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return { error: "Signed out" };
+  // Upsert only sends `canvas`, so code drafts in the same row are left alone.
+  const { error } = await supabase
+    .from("workspaces")
+    .upsert({ user_id: auth.user.id, problem_id: problemId, canvas, updated_at: new Date().toISOString() });
+  return error ? { error: "Not saved" } : {};
+}

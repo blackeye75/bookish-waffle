@@ -22,3 +22,12 @@ export const DryRunTrace = z.object({
   result: z.string(),
 });
 export type DryRunTrace = z.infer<typeof DryRunTrace>;
+
+export const SimilarProblems = z.object({
+  problems: z.array(
+    GeneratedProblem.extend({
+      title: z.string(),
+      difficulty: z.enum(["easy", "medium", "hard"]),
+    }),
+  ),
+});

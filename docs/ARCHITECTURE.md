@@ -10,7 +10,7 @@ Stack: **Next.js (App Router, TypeScript)** + **Supabase (Auth, Postgres, RLS)**
 | 1 | Record problems as `aware` / `solved` / `target` | `problems` table + `status` enum, tagged with `patterns` |
 | 2 | Solve in-app | Monaco editor → `/api/run` → Judge0 runs code against `test_cases` |
 | 3 | Practice: pick 1–4 random problems | `pick_practice()` SQL function (weighted to weak problems) → `practice_sessions` |
-| 4 | Similar problems + canvas | Same-pattern problems from your list first, then Claude generates new ones; `tldraw` canvas saved in `workspaces.canvas` |
+| 4 | Similar problems + canvas | Same-pattern problems from your list first, then Claude generates new ones; Excalidraw canvas saved in `workspaces.canvas` |
 | 5 | Your level | `user_level` + `pattern_stats` SQL views |
 | 6 | AI tutor (doubts, dry run, analogy, visuals) | `/api/tutor` streams Claude; dry run returns a JSON step trace rendered as an animation |
 | 7 | Revision sheet + fastest revision plan | SM-2 spaced repetition (`record_review()`), plan packs problems by pattern into daily time budgets |
@@ -20,7 +20,7 @@ Stack: **Next.js (App Router, TypeScript)** + **Supabase (Auth, Postgres, RLS)**
 ```
 Browser (Next.js client)
   ├─ Monaco editor ─┐
-  ├─ tldraw canvas ─┤ autosave → Supabase (workspaces)
+  ├─ Excalidraw ────┤ autosave → Supabase (workspaces)
   └─ Tutor chat ────┘
         │
 Next.js route handlers (server only, hold secrets)
@@ -43,7 +43,7 @@ See `supabase/migrations/0001_init.sql`. Tables:
 - `problem_patterns`: links problems to patterns (many-to-many).
 - `test_cases`: inputs and expected outputs (`is_hidden` ones run only on submit).
 - `submissions`: every run verdict.
-- `workspaces`: per problem, your code drafts by language plus the canvas JSON.
+- `workspaces`: per problem, your code drafts by language plus the canvas JSON (Excalidraw elements).
 - `practice_sessions` / `practice_items`: a practice round and the problems in it.
 - `ai_messages`: tutor history per problem.
 
@@ -88,7 +88,7 @@ Each user picks a provider and a model in **Settings**, and can save their own A
 
 1. Query your own problems that share a pattern with the current one, unsolved first.
 2. **Find more** asks `/api/generate` for N new problems in the same pattern, at your level from `user_level`. Each comes as an original statement plus tests, verified through the reference-solution step in §4, and is saved as `status = 'target'`.
-3. Every problem page has a canvas tab (tldraw). It autosaves to `workspaces.canvas`.
+3. Every problem page has a canvas (Excalidraw). It autosaves to `workspaces.canvas`.
 
 ## 7. Revision plan (feature 7)
 
@@ -111,7 +111,7 @@ app/
 lib/supabase/{client,server}.ts   @supabase/ssr helpers
 ```
 
-Packages: `@supabase/ssr`, `@supabase/supabase-js`, `@anthropic-ai/sdk`, Tailwind (installed). Still to add: `@monaco-editor/react` (M2), `framer-motion` (M5), `tldraw` (M6).
+Packages: `@supabase/ssr`, `@supabase/supabase-js`, `@anthropic-ai/sdk`, Tailwind (installed). Added since: `@monaco-editor/react` (M2), `zod` (M5), `@excalidraw/excalidraw` (M6). framer-motion turned out unnecessary (CSS transitions).
 
 Env: see `.env.example`. `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, plus server-only `APP_ENCRYPTION_KEY`, `ANTHROPIC_API_KEY`, `JUDGE0_URL`, `JUDGE0_KEY`.
 
@@ -122,5 +122,5 @@ Env: see `.env.example`. `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_
 3. **M3, practice (feature 3) — done:** `/practice` picks 1–4 problems filtered by status, difficulty and pattern (`start_practice` creates the session and its items in one transaction). `/practice/[id]` shows a timer, the picked problems and progress. Solving from a session hides pattern tags and the key idea behind "Show hints". An accepted Submit ticks the problem in every unfinished session (`mark_practice_solved`).
 4. **M4, revision (feature 7) — done:** every problem page has a 0–5 recall rating (calls `record_review`, shows the next review date). `/revise` has the **Sheet** (solved + aware problems grouped under their earliest pattern, with key idea, confidence and due date; printable) and the **Plan** (pick minutes per day and everything-or-only-due; `src/lib/revision-plan.ts` packs due problems first, then pattern by pattern with an easy anchor, into day cards).
 5. **M5, AI (feature 6) — done:** "Generate statement & tests" (`generateProblem` server action: original statement + key idea + inputs via structured output, expected outputs from running the model's Python reference solution on Judge0; fills only empty fields; first 2 tests visible, rest hidden). AI tutor on the problem page: Hint (laddered), Analogy, Review my code, free-form questions (streamed from `/api/tutor` as NDJSON, history in `ai_messages`), and Dry run (`dryRun` server action → `<DryRun>`: code line highlight, array cells, pointer arrows that slide between indices, changed values highlighted, play/step/scrub). Uses the model + key from Settings; `fallbacks: "default"` only on models that accept it. No framer-motion needed: CSS transitions do the motion.
-6. **M6, similar + canvas (feature 4):** same-pattern list, "find more", tldraw tab.
+6. **M6, similar + canvas (feature 4) — done:** "Similar problems" on each problem page lists your own problems sharing a pattern (want-to-cover first, then by difficulty). "Find 3 more like this with AI" (`findSimilar`) generates new problems at your level (from `user_level`), skipping titles you already have; each gets an original statement, key idea, the same pattern tags, and tests verified by running a reference solution; saved as want-to-cover. Canvas: Excalidraw (MIT; tldraw needs a paid licence key in production), lazy-loaded, autosaved to `workspaces.canvas` 1.5 s after the drawing changes (image tool hidden: images aren't persisted).
 7. **Later, SaaS:** Stripe plans, per-user AI and Judge0 usage limits, shared problem catalog.

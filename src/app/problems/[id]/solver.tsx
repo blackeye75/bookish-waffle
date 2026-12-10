@@ -1,17 +1,11 @@
 "use client";
 
 import Editor from "@monaco-editor/react";
-import { useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useDark } from "@/lib/use-dark";
 import { LANGUAGES, type Language } from "@/lib/languages";
 import { runCode, saveDraft, submitCode, type RunResponse } from "./solve-actions";
 import { Tutor, type TutorMessage } from "./tutor";
-
-const DARK = "(prefers-color-scheme: dark)";
-function subscribeDark(onChange: () => void) {
-  const m = matchMedia(DARK);
-  m.addEventListener("change", onChange);
-  return () => m.removeEventListener("change", onChange);
-}
 
 const VERDICT_LABEL: Record<string, string> = {
   accepted: "Accepted",
@@ -49,7 +43,7 @@ export function Solver({
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const [pending, start] = useTransition();
   const code = drafts[language] ?? LANGUAGES[language].starter;
-  const dark = useSyncExternalStore(subscribeDark, () => matchMedia(DARK).matches, () => false);
+  const dark = useDark();
 
   // Autosave drafts 1s after the last keystroke.
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

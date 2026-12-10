@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { Solver } from "./solver";
 import { RecallRating } from "./recall-rating";
 import { GenerateButton } from "./generate-button";
+import { FindSimilarButton } from "./find-similar-button";
+import { Canvas } from "./canvas";
 import type { TutorMessage } from "./tutor";
 import { AddTestForm } from "./add-test-form";
 import { addTestCase, deleteTestCase } from "./test-actions";
@@ -17,8 +19,12 @@ type Problem = {
   confidence: number | null;
   next_review: string | null;
   statement: string | null;
-  problem_patterns: { patterns: { name: string } }[];
+  problem_patterns: { pattern_id: number; patterns: { name: string } }[];
 };
+
+type Similar = { id: string; title: string; difficulty: string; status: string };
+const STATUS_ORDER: Record<string, number> = { target: 0, aware: 1, solved: 2 };
+const DIFF_ORDER: Record<string, number> = { easy: 0, medium: 1, hard: 2 };
 
 export default async function SolvePage({ params, searchParams }: PageProps<"/problems/[id]">) {
   const { id } = await params;
@@ -28,7 +34,7 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
   const [{ data: problem }, { data: tests }, { data: subs }, { data: ws }, { data: chat }] = await Promise.all([
     supabase
       .from("problems")
-      .select("title, difficulty, status, source_url, key_idea, statement, confidence, next_review, problem_patterns(patterns(name))")
+      .select("title, difficulty, status, source_url, key_idea, statement, confidence, next_review, problem_patterns(pattern_id, patterns(name))")
       .eq("id", id)
       .maybeSingle<Problem>(),
     supabase.from("test_cases").select("id, input, expected, is_hidden").eq("problem_id", id).order("created_at"),
@@ -38,7 +44,7 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
       .eq("problem_id", id)
       .order("created_at", { ascending: false })
       .limit(10),
-    supabase.from("workspaces").select("code").eq("problem_id", id).maybeSingle(),
+    supabase.from("workspaces").select("code, canvas").eq("problem_id", id).maybeSingle(),
     supabase
       .from("ai_messages")
       .select("role, mode, content")
@@ -48,6 +54,21 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
       .returns<TutorMessage[]>(),
   ]);
   if (!problem) notFound();
+
+  // Feature 4: your own problems on the same pattern(s), not-yet-solved first.
+  const patternIds = problem.problem_patterns.map((pp) => pp.pattern_id);
+  const { data: sameRows } = patternIds.length
+    ? await supabase
+        .from("problems")
+        .select("id, title, difficulty, status, problem_patterns!inner(pattern_id)")
+        .in("problem_patterns.pattern_id", patternIds)
+        .neq("id", id)
+        .limit(100)
+        .returns<Similar[]>()
+    : { data: [] as Similar[] };
+  const similar = [...new Map((sameRows ?? []).map((r) => [r.id, r])).values()]
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || DIFF_ORDER[a.difficulty] - DIFF_ORDER[b.difficulty])
+    .slice(0, 8);
 
   return (
     <div className="grid gap-8 lg:grid-cols-2">
@@ -90,6 +111,8 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
           {problem.key_idea && !practice && <p className="mt-2 text-sm"><b>Key idea:</b> {problem.key_idea}</p>}
         </section>
 
+        <Canvas problemId={id} initial={(ws?.canvas as { elements?: unknown[] } | null) ?? null} />
+
         <RecallRating problemId={id} confidence={problem.confidence} nextReview={problem.next_review} />
 
         <section className="space-y-3">
@@ -128,6 +151,25 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
           ) : (
             <p className="text-sm text-neutral-500">None yet.</p>
           )}
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="font-semibold">Similar problems</h2>
+          {similar.length ? (
+            <ul className="text-sm">
+              {similar.map((s) => (
+                <li key={s.id}>
+                  <Link href={`/problems/${s.id}${practice ? `?practice=${practice}` : ""}`} className="hover:underline">{s.title}</Link>{" "}
+                  <span className="text-xs text-neutral-500">{s.difficulty} · {s.status === "target" ? "want to cover" : s.status}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-neutral-500">
+              {patternIds.length ? "No other problems on this pattern in your list yet." : "Tag this problem with a pattern to see similar ones."}
+            </p>
+          )}
+          <FindSimilarButton problemId={id} />
         </section>
       </div>
 
