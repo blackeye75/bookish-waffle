@@ -1,36 +1,113 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { deleteProblem, updateProblem } from "../actions";
-import { ProblemForm } from "../problem-form";
+import { Solver } from "./solver";
+import { AddTestForm } from "./add-test-form";
+import { addTestCase, deleteTestCase } from "./test-actions";
 
-export default async function ProblemPage({ params }: PageProps<"/problems/[id]">) {
+type Problem = {
+  title: string;
+  difficulty: string;
+  status: string;
+  source_url: string | null;
+  key_idea: string | null;
+  statement: string | null;
+  problem_patterns: { patterns: { name: string } }[];
+};
+
+export default async function SolvePage({ params }: PageProps<"/problems/[id]">) {
   const { id } = await params;
   const supabase = await createClient();
-  const [{ data: problem }, { data: patterns }] = await Promise.all([
+  const [{ data: problem }, { data: tests }, { data: subs }, { data: ws }] = await Promise.all([
     supabase
       .from("problems")
-      .select("title, difficulty, status, source_url, key_idea, statement, problem_patterns(pattern_id)")
+      .select("title, difficulty, status, source_url, key_idea, statement, problem_patterns(patterns(name))")
       .eq("id", id)
-      .maybeSingle(),
-    supabase.from("patterns").select("id, name").order("sort_order"),
+      .maybeSingle<Problem>(),
+    supabase.from("test_cases").select("id, input, expected, is_hidden").eq("problem_id", id).order("created_at"),
+    supabase
+      .from("submissions")
+      .select("id, language, verdict, passed, total, created_at")
+      .eq("problem_id", id)
+      .order("created_at", { ascending: false })
+      .limit(10),
+    supabase.from("workspaces").select("code").eq("problem_id", id).maybeSingle(),
   ]);
   if (!problem) notFound();
 
   return (
-    <div className="space-y-6">
-      <Link href="/problems" className="text-sm text-neutral-500 hover:underline">← Problems</Link>
-      <h1 className="text-2xl font-semibold">{problem.title}</h1>
-      <ProblemForm
-        action={updateProblem.bind(null, id)}
-        patterns={patterns ?? []}
-        problem={{ ...problem, patternIds: problem.problem_patterns.map((pp: { pattern_id: number }) => pp.pattern_id) }}
-        submitLabel="Save"
-      />
-      <form action={deleteProblem.bind(null, id)}>
-        <button className="text-sm text-red-600 hover:underline">Delete problem</button>
-      </form>
-      <p className="text-sm text-neutral-500">The editor, test runner, canvas and AI tutor arrive here in M2–M6.</p>
+    <div className="grid gap-8 lg:grid-cols-2">
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <Link href="/problems" className="text-sm text-neutral-500 hover:underline">← Problems</Link>
+          <h1 className="text-2xl font-semibold">{problem.title}</h1>
+          <p className="flex flex-wrap gap-2 text-sm">
+            <span>{problem.difficulty}</span>·<span>{problem.status === "target" ? "want to cover" : problem.status}</span>
+            {problem.problem_patterns.map((pp) => (
+              <span key={pp.patterns.name} className="rounded bg-neutral-500/15 px-1.5 text-xs leading-5">{pp.patterns.name}</span>
+            ))}
+          </p>
+          <p className="flex gap-4 text-sm">
+            {problem.source_url && (
+              <a href={problem.source_url} target="_blank" rel="noreferrer" className="hover:underline">Original link ↗</a>
+            )}
+            <Link href={`/problems/${id}/edit`} className="hover:underline">Edit problem</Link>
+          </p>
+        </div>
+
+        <section>
+          <h2 className="mb-1 font-semibold">Statement</h2>
+          {problem.statement ? (
+            <p className="whitespace-pre-wrap text-sm">{problem.statement}</p>
+          ) : (
+            <p className="text-sm text-neutral-500">
+              No statement yet. <Link href={`/problems/${id}/edit`} className="underline">Add your notes</Link>. AI-written statements come in M5.
+            </p>
+          )}
+          {problem.key_idea && <p className="mt-2 text-sm"><b>Key idea:</b> {problem.key_idea}</p>}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="font-semibold">Test cases ({tests?.length ?? 0})</h2>
+          <ol className="space-y-2">
+            {tests?.map((t, i) => (
+              <li key={t.id} className="rounded border border-neutral-500/20 p-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span>Test {i + 1}{t.is_hidden && " · hidden"}</span>
+                  <form action={deleteTestCase.bind(null, id, t.id)}>
+                    <button className="text-red-600 hover:underline">Delete</button>
+                  </form>
+                </div>
+                <div className="mt-1 grid grid-cols-2 gap-2 font-mono">
+                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-neutral-500/10 p-1">{t.input || "(no input)"}</pre>
+                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-neutral-500/10 p-1">{t.expected}</pre>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <AddTestForm action={addTestCase.bind(null, id)} />
+        </section>
+
+        <section>
+          <h2 className="mb-1 font-semibold">Recent submissions</h2>
+          {subs?.length ? (
+            <ul className="text-sm">
+              {subs.map((s) => (
+                <li key={s.id} className={s.verdict === "accepted" ? "text-green-600" : "text-red-600"}>
+                  {s.verdict.replace("_", " ")} · {s.passed}/{s.total} · {s.language} ·{" "}
+                  <span className="text-neutral-500">{new Date(s.created_at).toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-neutral-500">None yet.</p>
+          )}
+        </section>
+      </div>
+
+      <div className="lg:sticky lg:top-4 lg:self-start">
+        <Solver problemId={id} initialDrafts={(ws?.code as Record<string, string>) ?? {}} />
+      </div>
     </div>
   );
 }

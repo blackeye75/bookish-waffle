@@ -118,7 +118,7 @@ Env: see `.env.example`. `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_
 ## 9. Build order
 
 1. **M1, tracking (features 1, 5) — done:** Next.js 16 app, magic-link auth, problems add/edit/delete with patterns and status filters, dashboard (level + per-pattern stats), Settings for model + own API key.
-2. **M2, solver (feature 2):** problem page with Monaco, test cases, `/api/run` and `/api/submit` through Judge0, workspace autosave.
+2. **M2, solver (feature 2) — done:** `/problems/[id]` is the solver: statement, test cases (visible + hidden), Monaco editor in Python / C++ / Java / JavaScript, Run (sample tests or custom input), Submit (all tests, saved to `submissions`, marks the problem solved on accept), draft autosave. Editing moved to `/problems/[id]/edit`. Run/Submit are server actions (`solve-actions.ts`) instead of `/api/*` routes; the Judge0 logic is in `src/lib/judge.ts`.
 3. **M3, practice (feature 3):** `pick_practice` RPC, session pages.
 4. **M4, revision (feature 7):** rating after each solve calls `record_review`; revision sheet and plan generator.
 5. **M5, AI (feature 6):** `/api/generate` (statement, tests, reference-solution check) and `/api/tutor` modes with the `<DryRun>` animator.

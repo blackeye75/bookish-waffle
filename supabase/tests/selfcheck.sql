@@ -26,3 +26,15 @@ do $$ begin insert into subscriptions (user_id, plan) values (auth.uid(), 'pro')
 exception when insufficient_privilege then raise notice 'self-upgrade blocked'; end $$;
 set request.jwt.sub = '00000000-0000-0000-0000-00000000000b';
 select count(*) as b_sees_a_settings from ai_settings;
+-- 0003 / M2: tests in insertion order, submissions, draft upsert
+set request.jwt.sub = '00000000-0000-0000-0000-00000000000a';
+insert into test_cases (problem_id, input, expected) select id, '1', 'first' from problems where title = 'Two Sum';
+insert into test_cases (problem_id, input, expected, is_hidden) select id, '2', 'second', true from problems where title = 'Two Sum';
+select string_agg(expected, ',' order by created_at) as test_order from test_cases;
+insert into submissions (problem_id, language, code, verdict, passed, total) select id, 'python', 'print(1)', 'accepted', 2, 2 from problems where title = 'Two Sum';
+insert into workspaces (user_id, problem_id, code) select auth.uid(), id, '{"python":"v1"}' from problems where title = 'Two Sum';
+insert into workspaces (user_id, problem_id, code) select auth.uid(), id, '{"python":"v2"}' from problems where title = 'Two Sum'
+  on conflict (user_id, problem_id) do update set code = excluded.code;
+select code->>'python' as draft from workspaces;
+set request.jwt.sub = '00000000-0000-0000-0000-00000000000b';
+select (select count(*) from test_cases) + (select count(*) from submissions) + (select count(*) from workspaces) as b_sees_m2_rows;

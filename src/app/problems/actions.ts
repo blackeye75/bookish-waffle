@@ -44,7 +44,7 @@ export async function addProblem(_prev: FormState, fd: FormData): Promise<FormSt
       .insert(p.patternIds.map((pattern_id) => ({ problem_id: data.id, pattern_id })));
     if (e2) return { error: e2.message };
   }
-  revalidatePath("/problems");
+  revalidatePath("/problems", "layout");
   return { ok: true };
 }
 
@@ -63,7 +63,7 @@ export async function updateProblem(id: string, _prev: FormState, fd: FormData):
       .insert(p.patternIds.map((pattern_id) => ({ problem_id: id, pattern_id })));
     if (e2) return { error: e2.message };
   }
-  revalidatePath("/problems");
+  revalidatePath("/problems", "layout");
   return { ok: true };
 }
 
@@ -72,13 +72,13 @@ export async function setStatus(id: string, status: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("problems").update({ status }).eq("id", id);
   if (error) throw new Error(error.message);
-  revalidatePath("/problems");
+  revalidatePath("/problems", "layout");
 }
 
 export async function deleteProblem(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("problems").delete().eq("id", id);
   if (error) throw new Error(error.message);
-  revalidatePath("/problems");
+  revalidatePath("/problems", "layout");
   redirect("/problems");
 }
