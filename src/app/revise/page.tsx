@@ -27,8 +27,9 @@ export default async function RevisePage({ searchParams }: PageProps<"/revise">)
     const primary = r.problem_patterns.map((pp) => pp.patterns).sort((a, b) => a.sort_order - b.sort_order)[0];
     return { ...r, pattern: primary?.name ?? "Untagged", patternOrder: primary?.sort_order ?? 9999 };
   });
-  // shortcut: "today" is the UTC date, matching Postgres current_date on Supabase; use the user's timezone if reviews feel a day off.
-  const today = new Date().toISOString().slice(0, 10);
+  // Your local date (timezone saved from the browser), the same "today" record_review uses.
+  const { data: today, error: todayError } = await supabase.rpc("user_today");
+  if (todayError) throw new Error(todayError.message);
   const due = problems.filter((p) => isDue(p, today)).length;
 
   return (

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "./login/actions";
+import { TimezoneSync } from "./timezone-sync";
 
 export const metadata: Metadata = {
   title: "DSA Tracker",
@@ -27,8 +28,10 @@ async function Nav() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) return null;
+  const { data: prefs } = await supabase.from("user_prefs").select("timezone").maybeSingle();
   return (
     <nav className="print:hidden flex items-center gap-5 border-b border-neutral-500/30 px-6 py-3 text-sm">
+      <TimezoneSync saved={prefs?.timezone ?? null} />
       <Link href="/dashboard" className="font-semibold">DSA Tracker</Link>
       <Link href="/problems">Problems</Link>
       <Link href="/practice">Practice</Link>

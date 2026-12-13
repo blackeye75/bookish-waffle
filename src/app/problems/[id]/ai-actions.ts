@@ -8,6 +8,7 @@ import { DryRunTrace, GeneratedProblem, SimilarProblems } from "@/lib/ai/schemas
 import { clip } from "@/lib/ai/content";
 import { execute } from "@/lib/judge";
 import { LANGUAGES, isLanguage } from "@/lib/languages";
+import { spendQuota } from "@/lib/usage";
 
 const MAX_TESTS = 10;
 const MAX_STEPS = 40;
@@ -34,6 +35,8 @@ const patternNames = (p: { problem_patterns: { patterns: { name: string } }[] })
 /** Expected outputs come from running the reference solution; inputs it fails on are dropped. */
 async function testsFromReference(problemId: string, reference: string, rawInputs: string[]) {
   const inputs = rawInputs.slice(0, MAX_TESTS).map((s) => clip(s, 20_000));
+  const over = await spendQuota(await createClient(), "judge", inputs.length);
+  if (over) throw new Error(over); // callers catch and show the message
   const runs = await Promise.all(inputs.map((input) => execute(LANGUAGES.python.judge0Id, reference, input)));
   const tests = runs
     .map((r, i) => ({ input: inputs[i], expected: r.stdout, ok: r.statusId === 3 && r.stdout.trim() !== "" }))
