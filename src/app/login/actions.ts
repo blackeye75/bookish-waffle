@@ -50,6 +50,18 @@ export async function signUp(formData: FormData) {
   redirect(data.session ? "/dashboard" : "/login?sent=confirm");
 }
 
+export async function requestPasswordReset(formData: FormData) {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) redirect("/login?mode=forgot&error=Enter+a+valid+email");
+  const origin = (await headers()).get("origin") ?? "";
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/callback?next=/reset-password`,
+  });
+  if (error) redirect(`/login?mode=forgot&error=${encodeURIComponent(error.message)}`);
+  redirect("/login?sent=reset");
+}
+
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();

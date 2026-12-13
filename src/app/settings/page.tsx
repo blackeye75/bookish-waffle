@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Activity, KeyRound, Lock, Sparkles, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { decrypt } from "@/lib/crypto";
@@ -33,7 +34,11 @@ export default async function SettingsPage() {
   const choice = resolveAi({ provider, model, hasUserKey: Boolean(s?.api_key_enc), plan });
 
   return (
-    <Page title="Settings" description="Choose the AI model behind the tutor and generators, and see today's usage.">
+    <Page
+      title="Settings"
+      description="Choose the AI model behind the tutor and generators, and see today's usage."
+      actions={<Link href="/reset-password" className="btn-secondary"><Lock className="size-4" /> Change password</Link>}
+    >
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <Card>
           <CardHeader
