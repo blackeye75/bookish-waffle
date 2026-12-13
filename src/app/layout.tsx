@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
 import { createClient } from "@/lib/supabase/server";
-import { signOut } from "./login/actions";
+import { Sidebar } from "./sidebar";
 import { TimezoneSync } from "./timezone-sync";
+
+const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
   title: "DSA Tracker",
@@ -13,12 +16,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col">
-        <Suspense fallback={<div className="h-11 border-b border-neutral-500/30" />}>
+    <html lang="en" className={`${sans.variable} ${mono.variable} h-full`}>
+      <body className="min-h-full lg:flex">
+        <Suspense fallback={<div className="hidden w-60 shrink-0 border-r border-line lg:block" />}>
           <Nav />
         </Suspense>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">{children}</main>
+        <main className="min-w-0 flex-1">{children}</main>
       </body>
     </html>
   );
@@ -30,16 +33,9 @@ async function Nav() {
   if (!data.user) return null;
   const { data: prefs } = await supabase.from("user_prefs").select("timezone").maybeSingle();
   return (
-    <nav className="print:hidden flex items-center gap-5 border-b border-neutral-500/30 px-6 py-3 text-sm">
+    <>
       <TimezoneSync saved={prefs?.timezone ?? null} />
-      <Link href="/dashboard" className="font-semibold">DSA Tracker</Link>
-      <Link href="/problems">Problems</Link>
-      <Link href="/practice">Practice</Link>
-      <Link href="/revise">Revise</Link>
-      <Link href="/settings">Settings</Link>
-      <form action={signOut} className="ml-auto">
-        <button className="text-neutral-500 hover:underline">Sign out</button>
-      </form>
-    </nav>
+      <Sidebar email={data.user.email ?? "you"} />
+    </>
   );
 }
