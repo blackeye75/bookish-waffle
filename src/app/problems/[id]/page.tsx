@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft, Check, ExternalLink, EyeOff, Lightbulb, Pencil, Shuffle, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { Solver } from "./solver";
+import { DifficultyBadge, StatusBadge, Tag, cx } from "@/components/ui";
+import { Workspace, type Sample } from "./workspace";
 import { RecallRating } from "./recall-rating";
 import { GenerateButton } from "./generate-button";
 import { FindSimilarButton } from "./find-similar-button";
-import { Canvas } from "./canvas";
 import type { TutorMessage } from "./tutor";
 import { AddTestForm } from "./add-test-form";
 import { addTestCase, deleteTestCase } from "./test-actions";
@@ -25,6 +26,13 @@ type Problem = {
 type Similar = { id: string; title: string; difficulty: string; status: string };
 const STATUS_ORDER: Record<string, number> = { target: 0, aware: 1, solved: 2 };
 const DIFF_ORDER: Record<string, number> = { easy: 0, medium: 1, hard: 2 };
+const VERDICT: Record<string, string> = {
+  accepted: "Accepted",
+  wrong_answer: "Wrong answer",
+  runtime_error: "Runtime error",
+  time_limit: "Time limit exceeded",
+  compile_error: "Compile error",
+};
 
 export default async function SolvePage({ params, searchParams }: PageProps<"/problems/[id]">) {
   const { id } = await params;
@@ -43,7 +51,7 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
       .select("id, language, verdict, passed, total, created_at")
       .eq("problem_id", id)
       .order("created_at", { ascending: false })
-      .limit(10),
+      .limit(20),
     supabase.from("workspaces").select("code, canvas").eq("problem_id", id).maybeSingle(),
     supabase
       .from("ai_messages")
@@ -68,120 +76,208 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
     : { data: [] as Similar[] };
   const similar = [...new Map((sameRows ?? []).map((r) => [r.id, r])).values()]
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || DIFF_ORDER[a.difficulty] - DIFF_ORDER[b.difficulty])
-    .slice(0, 8);
+    .slice(0, 12);
+
+  const names = problem.problem_patterns.map((pp) => pp.patterns.name);
+  const samples: Sample[] = (tests ?? []).filter((t) => !t.is_hidden).map((t) => ({ input: t.input, expected: t.expected }));
+
+  const description = (
+    <div className="space-y-6 p-5">
+      <div className="space-y-3">
+        <h1 className="text-xl font-semibold tracking-tight">{problem.title}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <DifficultyBadge value={problem.difficulty} />
+          <StatusBadge value={problem.status} />
+          {!practice && names.map((n) => <Tag key={n}>{n}</Tag>)}
+        </div>
+      </div>
+
+      {problem.statement ? (
+        <Statement text={problem.statement} />
+      ) : (
+        <div className="rounded-xl border border-dashed border-line-strong p-5 text-sm text-muted">
+          No statement yet.{" "}
+          <Link href={`/problems/${id}/edit`} className="text-accent hover:underline">Write your own notes</Link> or let AI write an
+          original statement with test cases:
+          <div className="mt-4"><GenerateButton problemId={id} /></div>
+        </div>
+      )}
+
+      {(problem.key_idea || (practice && names.length > 0)) &&
+        (practice ? (
+          <details className="group rounded-xl border border-line bg-surface-2">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium select-none [&::-webkit-details-marker]:hidden">
+              <Lightbulb className="size-4 text-medium" /> Show hints
+              <span className="ml-auto text-xs text-subtle group-open:hidden">patterns and key idea</span>
+            </summary>
+            <div className="space-y-3 border-t border-line px-4 py-3 text-sm">
+              {names.length > 0 && <div className="flex flex-wrap gap-1.5">{names.map((n) => <Tag key={n}>{n}</Tag>)}</div>}
+              {problem.key_idea && <p>{problem.key_idea}</p>}
+            </div>
+          </details>
+        ) : (
+          problem.key_idea && (
+            <div className="flex gap-3 rounded-xl border border-medium/20 bg-medium/5 p-4 text-sm">
+              <Lightbulb className="mt-0.5 size-4 shrink-0 text-medium" />
+              <div><p className="font-medium text-medium">Key idea</p><p className="mt-1 text-fg/90">{problem.key_idea}</p></div>
+            </div>
+          )
+        ))}
+
+      <RecallRating problemId={id} confidence={problem.confidence} nextReview={problem.next_review} />
+    </div>
+  );
+
+  const testsPanel = (
+    <div className="space-y-5 p-5">
+      <div>
+        <h2 className="font-semibold">Test cases</h2>
+        <p className="mt-0.5 text-xs text-muted">Visible tests run on Run. All tests, hidden included, run on Submit.</p>
+      </div>
+      {tests?.length ? (
+        <ol className="space-y-3">
+          {tests.map((t, i) => (
+            <li key={t.id} className="rounded-xl border border-line bg-surface-2">
+              <div className="flex items-center justify-between border-b border-line px-3 py-2 text-xs">
+                <span className="flex items-center gap-2 font-medium">
+                  Case {i + 1}
+                  {t.is_hidden && <span className="flex items-center gap-1 rounded bg-surface-3 px-1.5 py-0.5 text-muted"><EyeOff className="size-3" /> hidden</span>}
+                </span>
+                <form action={deleteTestCase.bind(null, id, t.id)}>
+                  <button className="btn-ghost px-1.5 py-1 text-xs hover:text-err" aria-label={`Delete case ${i + 1}`}><Trash2 className="size-3.5" /></button>
+                </form>
+              </div>
+              <div className="grid gap-px bg-line sm:grid-cols-2">
+                <IoBlock label="Input" text={t.input || "(no input)"} />
+                <IoBlock label="Expected" text={t.expected} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="rounded-xl border border-dashed border-line-strong p-5 text-center text-sm text-muted">No test cases yet.</p>
+      )}
+      <div className="rounded-xl border border-line p-4">
+        <h3 className="mb-3 text-sm font-medium">Add a test case</h3>
+        <AddTestForm action={addTestCase.bind(null, id)} />
+      </div>
+      {problem.statement && <GenerateButton problemId={id} />}
+    </div>
+  );
+
+  const submissions = (
+    <div className="p-5">
+      <h2 className="mb-4 font-semibold">Submissions</h2>
+      {subs?.length ? (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+          {subs.map((s) => (
+            <li key={s.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+              <span className={cx("grid size-6 place-items-center rounded-full", s.verdict === "accepted" ? "bg-ok/15 text-ok" : "bg-err/15 text-err")}>
+                {s.verdict === "accepted" ? <Check className="size-3.5" /> : <X className="size-3.5" />}
+              </span>
+              <span className={cx("font-medium", s.verdict === "accepted" ? "text-ok" : "text-err")}>{VERDICT[s.verdict] ?? s.verdict}</span>
+              <span className="text-xs text-muted tabular-nums">{s.passed}/{s.total}</span>
+              <span className="ml-auto flex items-center gap-3 text-xs text-muted">
+                <span className="rounded bg-surface-3 px-1.5 py-0.5 capitalize">{s.language}</span>
+                <time dateTime={s.created_at} className="tabular-nums">{new Date(s.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</time>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-xl border border-dashed border-line-strong p-5 text-center text-sm text-muted">No submissions yet. Hit Submit when you&apos;re ready.</p>
+      )}
+    </div>
+  );
+
+  const similarPanel = (
+    <div className="space-y-5 p-5">
+      <div>
+        <h2 className="font-semibold">Similar problems</h2>
+        <p className="mt-0.5 text-xs text-muted">From your list, on the same pattern{names.length > 1 ? "s" : ""}. Unsolved first.</p>
+      </div>
+      {similar.length ? (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+          {similar.map((s) => (
+            <li key={s.id}>
+              <Link href={`/problems/${s.id}${practice ? `?practice=${practice}` : ""}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition hover:bg-surface-2">
+                <span className="truncate font-medium">{s.title}</span>
+                <span className="flex shrink-0 items-center gap-2"><StatusBadge value={s.status} /><DifficultyBadge value={s.difficulty} /></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-xl border border-dashed border-line-strong p-5 text-center text-sm text-muted">
+          {patternIds.length ? "No other problems on this pattern in your list yet." : "Tag this problem with a pattern to see similar ones."}
+        </p>
+      )}
+      <FindSimilarButton problemId={id} />
+    </div>
+  );
 
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
-      <div className="space-y-6">
-        <div className="space-y-2">
-          {practice ? (
-            <Link href={`/practice/${practice}`} className="text-sm text-neutral-500 hover:underline">← Practice session</Link>
-          ) : (
-            <Link href="/problems" className="text-sm text-neutral-500 hover:underline">← Problems</Link>
+    <div className="flex flex-col lg:h-dvh">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
+        <Link
+          href={practice ? `/practice/${practice}` : "/problems"}
+          className="btn-ghost px-2"
+          aria-label={practice ? "Back to practice session" : "Back to problems"}
+        >
+          <ArrowLeft className="size-4" />
+          <span className="hidden sm:inline">{practice ? "Session" : "Problems"}</span>
+        </Link>
+        <span className="h-5 w-px bg-line" />
+        <span className="min-w-0 truncate text-sm font-medium">{problem.title}</span>
+        {practice && (
+          <span className="hidden items-center gap-1 rounded-full bg-accent/15 px-2.5 py-1 text-xs text-accent-strong sm:flex">
+            <Shuffle className="size-3" /> Practice
+          </span>
+        )}
+        <span className="ml-auto flex items-center gap-1">
+          {problem.source_url && (
+            <a href={problem.source_url} target="_blank" rel="noreferrer" className="btn-ghost"><ExternalLink className="size-4" /><span className="hidden md:inline">Original</span></a>
           )}
-          <h1 className="text-2xl font-semibold">{problem.title}</h1>
-          <p className="flex flex-wrap gap-2 text-sm">
-            <span>{problem.difficulty}</span>·<span>{problem.status === "target" ? "want to cover" : problem.status}</span>
-            {!practice && <Tags names={problem.problem_patterns.map((pp) => pp.patterns.name)} />}
-          </p>
-          {practice && (problem.problem_patterns.length > 0 || problem.key_idea) && (
-            <details className="text-sm">
-              <summary className="cursor-pointer text-neutral-500">Show hints (patterns and key idea)</summary>
-              <p className="mt-1 flex flex-wrap gap-2"><Tags names={problem.problem_patterns.map((pp) => pp.patterns.name)} /></p>
-              {problem.key_idea && <p className="mt-1"><b>Key idea:</b> {problem.key_idea}</p>}
-            </details>
-          )}
-          <p className="flex gap-4 text-sm">
-            {problem.source_url && (
-              <a href={problem.source_url} target="_blank" rel="noreferrer" className="hover:underline">Original link ↗</a>
-            )}
-            <Link href={`/problems/${id}/edit`} className="hover:underline">Edit problem</Link>
-          </p>
-        </div>
-
-        <section>
-          <h2 className="mb-1 font-semibold">Statement</h2>
-          {problem.statement ? (
-            <p className="whitespace-pre-wrap text-sm">{problem.statement}</p>
-          ) : (
-            <p className="text-sm text-neutral-500">
-              No statement yet. <Link href={`/problems/${id}/edit`} className="underline">Add your notes</Link> or generate one below.
-            </p>
-          )}
-          {problem.key_idea && !practice && <p className="mt-2 text-sm"><b>Key idea:</b> {problem.key_idea}</p>}
-        </section>
-
-        <Canvas problemId={id} initial={(ws?.canvas as { elements?: unknown[] } | null) ?? null} />
-
-        <RecallRating problemId={id} confidence={problem.confidence} nextReview={problem.next_review} />
-
-        <section className="space-y-3">
-          <h2 className="font-semibold">Test cases ({tests?.length ?? 0})</h2>
-          <ol className="space-y-2">
-            {tests?.map((t, i) => (
-              <li key={t.id} className="rounded border border-neutral-500/20 p-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span>Test {i + 1}{t.is_hidden && " · hidden"}</span>
-                  <form action={deleteTestCase.bind(null, id, t.id)}>
-                    <button className="text-red-600 hover:underline">Delete</button>
-                  </form>
-                </div>
-                <div className="mt-1 grid grid-cols-2 gap-2 font-mono">
-                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-neutral-500/10 p-1">{t.input || "(no input)"}</pre>
-                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-neutral-500/10 p-1">{t.expected}</pre>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <AddTestForm action={addTestCase.bind(null, id)} />
-          <GenerateButton problemId={id} />
-        </section>
-
-        <section>
-          <h2 className="mb-1 font-semibold">Recent submissions</h2>
-          {subs?.length ? (
-            <ul className="text-sm">
-              {subs.map((s) => (
-                <li key={s.id} className={s.verdict === "accepted" ? "text-green-600" : "text-red-600"}>
-                  {s.verdict.replace("_", " ")} · {s.passed}/{s.total} · {s.language} ·{" "}
-                  <span className="text-neutral-500">{new Date(s.created_at).toLocaleString()}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-neutral-500">None yet.</p>
-          )}
-        </section>
-
-        <section className="space-y-2">
-          <h2 className="font-semibold">Similar problems</h2>
-          {similar.length ? (
-            <ul className="text-sm">
-              {similar.map((s) => (
-                <li key={s.id}>
-                  <Link href={`/problems/${s.id}${practice ? `?practice=${practice}` : ""}`} className="hover:underline">{s.title}</Link>{" "}
-                  <span className="text-xs text-neutral-500">{s.difficulty} · {s.status === "target" ? "want to cover" : s.status}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-neutral-500">
-              {patternIds.length ? "No other problems on this pattern in your list yet." : "Tag this problem with a pattern to see similar ones."}
-            </p>
-          )}
-          <FindSimilarButton problemId={id} />
-        </section>
-      </div>
-
-      <div>
-        <Solver problemId={id} initialDrafts={(ws?.code as Record<string, string>) ?? {}} tutorHistory={(chat ?? []).reverse()} />
-      </div>
+          <Link href={`/problems/${id}/edit`} className="btn-ghost"><Pencil className="size-4" /><span className="hidden md:inline">Edit</span></Link>
+        </span>
+      </header>
+      <Workspace
+        problemId={id}
+        initialDrafts={(ws?.code as Record<string, string>) ?? {}}
+        tutorHistory={(chat ?? []).reverse()}
+        canvas={(ws?.canvas as { elements?: unknown[] } | null) ?? null}
+        samples={samples}
+        counts={{ tests: tests?.length ?? 0, submissions: subs?.length ?? 0, similar: similar.length }}
+        panels={{ description, tests: testsPanel, submissions, similar: similarPanel }}
+      />
     </div>
   );
 }
 
-function Tags({ names }: { names: string[] }) {
-  return names.map((n) => (
-    <span key={n} className="rounded bg-neutral-500/15 px-1.5 text-xs leading-5">{n}</span>
-  ));
+// Plain-text statements: give "Example 1", "Input format", "Constraints"… a heading look.
+const HEADING = /^(example \d+|examples?|input( format)?|output( format)?|constraints|explanation|note|follow[- ]up)\s*:?$/i;
+
+function Statement({ text }: { text: string }) {
+  return (
+    <div className="space-y-0.5 text-[14.5px] leading-6 text-fg/90">
+      {text.split("\n").map((line, i) =>
+        HEADING.test(line.trim()) ? (
+          <p key={i} className="pt-3 font-semibold text-fg first:pt-0">{line}</p>
+        ) : line.trim() ? (
+          <p key={i} className="whitespace-pre-wrap">{line}</p>
+        ) : (
+          <div key={i} className="h-2" />
+        ),
+      )}
+    </div>
+  );
+}
+
+function IoBlock({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="bg-surface-2 px-3 py-2">
+      <p className="mb-1 text-[11px] tracking-wide text-subtle uppercase">{label}</p>
+      <pre className="max-h-32 overflow-auto font-mono text-xs whitespace-pre-wrap text-fg/90">{text}</pre>
+    </div>
+  );
 }

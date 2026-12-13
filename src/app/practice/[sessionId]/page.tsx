@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Flag, Timer as TimerIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { Card, DifficultyBadge, Page, Progress, cx } from "@/components/ui";
 import { finishPractice } from "../actions";
 import { Timer, formatDuration } from "./timer";
 
@@ -23,46 +25,61 @@ export default async function PracticeSessionPage({ params }: PageProps<"/practi
 
   const items = [...s.practice_items].sort((a, b) => a.position - b.position);
   const solved = items.filter((i) => i.solved).length;
+  const done = Boolean(s.finished_at);
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <Link href="/practice" className="text-sm text-neutral-500 hover:underline">← Practice</Link>
-      <div className="flex items-baseline gap-4">
-        <h1 className="text-2xl font-semibold">Practice session</h1>
-        <span className="text-sm">
-          {s.finished_at ? (
-            <>Took {formatDuration(Date.parse(s.finished_at) - Date.parse(s.created_at))}</>
-          ) : (
-            <>Elapsed <Timer start={s.created_at} /></>
-          )}
-        </span>
-        <span className="text-sm">{solved}/{items.length} solved</span>
+    <Page
+      title="Practice session"
+      description={done ? "This session is finished." : "Solve each problem in the app. It's ticked automatically when you get Accepted on Submit."}
+      actions={<Link href="/practice" className="btn-secondary"><ArrowLeft className="size-4" /> All sessions</Link>}
+    >
+      <div className="mx-auto max-w-3xl space-y-6">
+        <Card className="grid gap-px overflow-hidden bg-line sm:grid-cols-2">
+          <div className="bg-surface p-5">
+            <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted uppercase"><TimerIcon className="size-4 text-subtle" /> {done ? "Time taken" : "Elapsed"}</p>
+            <p className="mt-2 font-mono text-3xl font-semibold tracking-tight">
+              {done ? formatDuration(Date.parse(s.finished_at!) - Date.parse(s.created_at)) : <Timer start={s.created_at} />}
+            </p>
+          </div>
+          <div className="bg-surface p-5">
+            <p className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted uppercase"><CheckCircle2 className="size-4 text-subtle" /> Solved</p>
+            <p className="mt-2 text-3xl font-semibold tracking-tight">{solved}<span className="text-lg font-normal text-subtle"> / {items.length}</span></p>
+            <Progress value={solved} max={items.length} className="mt-3" tone="bg-ok" />
+          </div>
+        </Card>
+
+        <ol className="space-y-3">
+          {items.map((i, n) => (
+            <li key={i.problems.id}>
+              <Card className={cx("flex items-center gap-4 p-4 transition", i.solved && "border-ok/25")}>
+                <span className={cx("grid size-9 shrink-0 place-items-center rounded-xl text-sm font-semibold", i.solved ? "bg-ok/15 text-ok" : "bg-surface-3 text-muted")}>
+                  {i.solved ? <CheckCircle2 className="size-5" /> : n + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{i.problems.title}</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <DifficultyBadge value={i.problems.difficulty} />
+                    <span className={cx("flex items-center gap-1 text-xs", i.solved ? "text-ok" : "text-subtle")}>
+                      {i.solved ? <CheckCircle2 className="size-3.5" /> : <Circle className="size-3.5" />} {i.solved ? "Solved" : "Not solved yet"}
+                    </span>
+                  </div>
+                </div>
+                {!done && (
+                  <Link href={`/problems/${i.problems.id}?practice=${s.id}`} className={i.solved ? "btn-secondary" : "btn"}>
+                    {i.solved ? "Open" : "Solve"} <ArrowRight className="size-4" />
+                  </Link>
+                )}
+              </Card>
+            </li>
+          ))}
+        </ol>
+
+        {!done && (
+          <form action={finishPractice.bind(null, s.id)} className="flex justify-end">
+            <button className="btn-secondary"><Flag className="size-4" /> Finish session</button>
+          </form>
+        )}
       </div>
-
-      <ol className="space-y-2">
-        {items.map((i, n) => (
-          <li key={i.problems.id} className="flex items-center gap-3 rounded border border-neutral-500/30 p-3">
-            <span className="text-neutral-500">{n + 1}.</span>
-            <span className="font-medium">{i.problems.title}</span>
-            <span className="text-xs text-neutral-500">{i.problems.difficulty}</span>
-            <span className="ml-auto flex items-center gap-3">
-              {i.solved && <span className="text-sm text-green-600">✓ solved</span>}
-              {!s.finished_at && (
-                <Link href={`/problems/${i.problems.id}?practice=${s.id}`} className="btn">
-                  {i.solved ? "Open" : "Solve"}
-                </Link>
-              )}
-            </span>
-          </li>
-        ))}
-      </ol>
-
-      {!s.finished_at && (
-        <form action={finishPractice.bind(null, s.id)}>
-          <button className="rounded border border-neutral-500/40 px-3 py-1.5 text-sm">Finish session</button>
-        </form>
-      )}
-      <p className="text-xs text-neutral-500">A problem is ticked when you get Accepted on Submit while the session is open.</p>
-    </div>
+    </Page>
   );
 }

@@ -3,13 +3,11 @@
 import { Excalidraw, getNonDeletedElements, getSceneVersion } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import { useRef, useState } from "react";
-import { useDark } from "@/lib/use-dark";
 import { saveCanvas } from "./solve-actions";
 
 type Elements = Parameters<typeof getSceneVersion>[0];
 
 export default function CanvasBoard({ problemId, initial }: { problemId: string; initial: { elements?: unknown[] } | null }) {
-  const dark = useDark();
   const [status, setStatus] = useState("");
   const lastVersion = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -31,18 +29,16 @@ export default function CanvasBoard({ problemId, initial }: { problemId: string;
   };
 
   return (
-    <div className="space-y-1">
-      <div className="h-[520px] overflow-hidden rounded border border-neutral-500/30">
-        <Excalidraw
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- saved scene JSON from our own DB
-          initialData={{ elements: (initial?.elements ?? []) as any }}
-          theme={dark ? "dark" : "light"}
-          onChange={onChange}
-          // shortcut: images aren't persisted (only elements are saved), so the image tool is hidden.
-          UIOptions={{ tools: { image: false } }}
-        />
-      </div>
-      <p className="text-xs text-neutral-500" aria-live="polite">{status}</p>
+    <div className="relative h-full min-h-[60vh] lg:min-h-0">
+      <Excalidraw
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- saved scene JSON from our own DB
+        initialData={{ elements: (initial?.elements ?? []) as any, appState: { viewBackgroundColor: "#111116" } }}
+        theme="dark"
+        onChange={onChange}
+        // shortcut: images aren't persisted (only elements are saved), so the image tool is hidden.
+        UIOptions={{ tools: { image: false } }}
+      />
+      <p className="pointer-events-none absolute right-3 bottom-3 rounded-md bg-surface-3/90 px-2 py-1 text-xs text-muted empty:hidden" aria-live="polite">{status}</p>
     </div>
   );
 }

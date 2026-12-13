@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { Card, Page } from "@/components/ui";
 import { deleteProblem, updateProblem } from "../../actions";
 import { ProblemForm } from "../../problem-form";
 
@@ -18,18 +20,27 @@ export default async function ProblemPage({ params }: PageProps<"/problems/[id]/
   if (!problem) notFound();
 
   return (
-    <div className="space-y-6">
-      <Link href={`/problems/${id}`} className="text-sm text-neutral-500 hover:underline">← Back to solving</Link>
-      <h1 className="text-2xl font-semibold">{problem.title}</h1>
-      <ProblemForm
-        action={updateProblem.bind(null, id)}
-        patterns={patterns ?? []}
-        problem={{ ...problem, patternIds: problem.problem_patterns.map((pp: { pattern_id: number }) => pp.pattern_id) }}
-        submitLabel="Save"
-      />
-      <form action={deleteProblem.bind(null, id)}>
-        <button className="text-sm text-red-600 hover:underline">Delete problem</button>
-      </form>
-    </div>
+    <Page
+      title={`Edit: ${problem.title}`}
+      actions={<Link href={`/problems/${id}`} className="btn-secondary"><ArrowLeft className="size-4" /> Back to solving</Link>}
+    >
+      <Card className="p-6">
+        <ProblemForm
+          action={updateProblem.bind(null, id)}
+          patterns={patterns ?? []}
+          problem={{ ...problem, patternIds: problem.problem_patterns.map((pp: { pattern_id: number }) => pp.pattern_id) }}
+          submitLabel="Save changes"
+        />
+      </Card>
+      <Card className="mt-6 flex flex-wrap items-center justify-between gap-3 border-err/25 p-5">
+        <div>
+          <p className="text-sm font-medium">Delete problem</p>
+          <p className="text-xs text-muted">Removes it with its tests, submissions, drafts and tutor chat.</p>
+        </div>
+        <form action={deleteProblem.bind(null, id)}>
+          <button className="btn-secondary text-err hover:border-err/40"><Trash2 className="size-4" /> Delete</button>
+        </form>
+      </Card>
+    </Page>
   );
 }
