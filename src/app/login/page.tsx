@@ -1,4 +1,5 @@
 import { sendMagicLink } from "./actions";
+import { SubmitButton } from "./submit-button";
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { sent, error } = await searchParams;
@@ -13,7 +14,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             Email
             <input name="email" type="email" required autoComplete="email" className="input mt-1" />
           </label>
-          <button className="btn w-full">Send magic link</button>
+          <SubmitButton />
         </form>
       )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
