@@ -1,11 +1,26 @@
+import Link from "next/link";
 import { MailCheck } from "lucide-react";
-import { Alert } from "@/components/ui";
+import { Alert, cx } from "@/components/ui";
 import { Logo } from "../sidebar";
-import { sendMagicLink } from "./actions";
+import { sendMagicLink, signInWithPassword, signUp } from "./actions";
 import { SubmitButton } from "./submit-button";
 
+const MODES = [
+  ["password", "Sign in"],
+  ["signup", "Sign up"],
+  ["magic", "Magic link"],
+] as const;
+type Mode = (typeof MODES)[number][0];
+
+const COPY: Record<Mode, { title: string; sub: string }> = {
+  password: { title: "Welcome back", sub: "Sign in with your email and password." },
+  signup: { title: "Create your account", sub: "Start tracking your DSA prep in a minute." },
+  magic: { title: "Sign in with a link", sub: "We'll email you a one-time sign-in link." },
+};
+
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const { sent, error } = await searchParams;
+  const { sent, error, mode: m } = await searchParams;
+  const mode: Mode = MODES.some(([v]) => v === m) ? (m as Mode) : "password";
   return (
     <div className="relative grid min-h-dvh place-items-center overflow-hidden px-4">
       <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[720px] -translate-x-1/2 rounded-full bg-accent/20 blur-[120px]" />
@@ -20,19 +35,71 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
                 <MailCheck className="size-6" />
               </div>
               <h1 className="text-xl font-semibold">Check your email</h1>
-              <p className="mt-2 text-sm text-muted">We sent you a sign-in link. Open it on this device to continue.</p>
+              <p className="mt-2 text-sm text-muted">
+                {sent === "confirm"
+                  ? "We sent you a link to confirm your account. Open it, then sign in with your password."
+                  : "We sent you a sign-in link. Open it on this device to continue."}
+              </p>
+              <Link href="/login" className="btn-secondary mt-5 w-full">Back to sign in</Link>
             </div>
           ) : (
             <>
-              <h1 className="text-xl font-semibold tracking-tight">Welcome back</h1>
-              <p className="mt-1.5 text-sm text-muted">Sign in with a magic link. No password needed.</p>
-              <form action={sendMagicLink} className="mt-6 space-y-4">
+              <nav className="mb-6 grid grid-cols-3 gap-1 rounded-lg bg-surface-2 p-1 text-sm" aria-label="Sign-in method">
+                {MODES.map(([value, label]) => (
+                  <Link
+                    key={value}
+                    href={`/login?mode=${value}`}
+                    aria-current={mode === value ? "page" : undefined}
+                    className={cx(
+                      "rounded-md px-2 py-1.5 text-center whitespace-nowrap transition",
+                      mode === value ? "bg-surface-3 text-fg shadow-sm" : "text-muted hover:text-fg",
+                    )}
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+              <h1 className="text-xl font-semibold tracking-tight">{COPY[mode].title}</h1>
+              <p className="mt-1.5 text-sm text-muted">{COPY[mode].sub}</p>
+              <form
+                action={mode === "password" ? signInWithPassword : mode === "signup" ? signUp : sendMagicLink}
+                className="mt-6 space-y-4"
+              >
                 <label className="block">
                   <span className="label">Email</span>
                   <input name="email" type="email" required autoComplete="email" placeholder="you@example.com" className="input" />
                 </label>
-                <SubmitButton />
+                {mode !== "magic" && (
+                  <label className="block">
+                    <span className="label">Password</span>
+                    <input
+                      name="password"
+                      type="password"
+                      required
+                      minLength={mode === "signup" ? 8 : undefined}
+                      autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                      placeholder={mode === "signup" ? "At least 8 characters" : "••••••••"}
+                      className="input"
+                    />
+                  </label>
+                )}
+                {mode === "signup" && (
+                  <label className="block">
+                    <span className="label">Confirm password</span>
+                    <input name="confirm" type="password" required minLength={8} autoComplete="new-password" className="input" />
+                  </label>
+                )}
+                {mode === "password" && <SubmitButton label="Sign in" pendingLabel="Signing in…" />}
+                {mode === "signup" && <SubmitButton label="Create account" pendingLabel="Creating account…" />}
+                {mode === "magic" && <SubmitButton label="Send magic link" pendingLabel="Sending link…" />}
               </form>
+              <p className="mt-5 text-center text-xs text-subtle">
+                {mode === "signup" ? (
+                  <>Already have an account? <Link href="/login" className="text-accent-strong hover:underline">Sign in</Link></>
+                ) : (
+                  <>New here? <Link href="/login?mode=signup" className="text-accent-strong hover:underline">Create an account</Link></>
+                )}
+              </p>
             </>
           )}
           {typeof error === "string" && <div className="mt-4"><Alert>{error}</Alert></div>}
