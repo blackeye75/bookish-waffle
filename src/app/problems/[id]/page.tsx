@@ -96,10 +96,19 @@ export default async function SolvePage({ params, searchParams }: PageProps<"/pr
         <Statement text={problem.statement} />
       ) : (
         <div className="rounded-xl border border-dashed border-line-strong p-5 text-sm text-muted">
-          No statement yet.{" "}
-          <Link href={`/problems/${id}/edit`} className="text-accent hover:underline">Write your own notes</Link> or let AI write an
-          original statement with test cases:
-          <div className="mt-4"><GenerateButton problemId={id} /></div>
+          {tests?.length ? (
+            <>
+              No statement yet.{" "}
+              <Link href={`/problems/${id}/edit`} className="text-accent hover:underline">Write your own notes</Link> or let AI write an
+              original statement with test cases:
+            </>
+          ) : (
+            <>
+              This problem is new, so AI is writing an original statement and test cases for it. You can also{" "}
+              <Link href={`/problems/${id}/edit`} className="text-accent hover:underline">write your own notes</Link>.
+            </>
+          )}
+          <div className="mt-4"><GenerateButton problemId={id} auto={!tests?.length} /></div>
         </div>
       )}
 

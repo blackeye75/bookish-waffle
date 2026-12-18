@@ -124,9 +124,18 @@ For each problem:
  * Writes an original statement + test inputs, then gets expected outputs by running
  * the model's reference solution on Judge0 (never trusting hand-written outputs).
  */
-export async function generateProblem(problemId: string): Promise<{ error?: string; added?: number; dropped?: number }> {
+export async function generateProblem(
+  problemId: string,
+  { auto = false } = {},
+): Promise<{ error?: string; added?: number; dropped?: number; skipped?: boolean }> {
   const { supabase, problem } = await loadProblem(problemId);
   if (!problem) return { error: "Problem not found." };
+  if (auto) {
+    // Auto-runs only fill an empty problem, so a refresh or second tab doesn't pile up duplicates.
+    // shortcut: two tabs opened in the same second can both pass this check; add a lock column if that shows up.
+    const { count } = await supabase.from("test_cases").select("id", { count: "exact", head: true }).eq("problem_id", problemId);
+    if (problem.statement?.trim() || count) return { skipped: true };
+  }
   const ai = await getAi();
   if ("error" in ai) return { error: ai.error };
 
